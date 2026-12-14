@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pedidos Pizzería - Tite</title>
+<style>
+  body{font-family:Arial,sans-serif;background:#fff8f0;margin:0;padding:12px}
+  h1{text-align:center;color:#d32f2f;margin:5px 0;font-size:22px}
+  h2{background:#d32f2f;color:#fff;padding:8px;border-radius:8px;margin-top:18px}
+  .item{background:#fff;border:1px solid #ddd;border-radius:10px;padding:10px;margin:8px 0;display:flex;justify-content:space-between;align-items:center}
+  .info{flex:1}
+  .code{font-size:12px;color:#888}
+  .name{font-weight:bold}
+  .price{color:#2e7d32;font-weight:bold}
+  .controls{display:flex;align-items:center;gap:8px}
+  button{border:none;border-radius:20px;padding:8px 12px;font-size:16px;cursor:pointer}
+  .menos{background:#eee}.mas{background:#d32f2f;color:#fff}
+  .cant{font-weight:bold;min-width:20px;text-align:center}
+  select,input,textarea{width:100%;padding:10px;margin:6px 0;border:1px solid #ccc;border-radius:8px;font-size:15px;box-sizing:border-box}
+  .opt{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .opt button{background:#ffe0b2;padding:6px 10px;font-size:13px}
+  .opt button.active{background:#ff9800;color:#fff}
+  #resumen{background:#fff;border:2px dashed #d32f2f;padding:12px;border-radius:10px;white-space:pre-wrap;font-size:14px}
+  .total{font-size:18px;font-weight:bold;text-align:right}
+  .btnGrande{width:100%;padding:13px;font-size:16px;margin-top:8px;border-radius:10px;color:#fff}
+</style>
+</head>
+<body>
+<h1>🍕 PEDIDOS - PIZZERÍA</h1>
+
+<label>Nombre del cliente:</label>
+<input id="cliente" placeholder="Ej: Juan - Chorrillos">
+<label>Tipo de pedido:</label>
+<select id="tipo"><option>Llevar / Recojo</option><option>Delivery</option><option>Comer en local</option></select>
+
+<h2>🍕 PIZZAS</h2><div id="pizzas"></div>
+<h2>🍝 LASAGNA / PASTAS</h2><div id="pastas"></div>
+<h2>🥤 BEBIDAS / EXTRAS</h2><div id="extras"></div>
+
+<label>Nota / Dirección:</label>
+<textarea id="nota" placeholder="Ej: Sin cebolla, Av. Huaylas 123"></textarea>
+
+<h2>🧾 RESUMEN PARA SISTEMA</h2>
+<div id="resumen">Aún no hay pedido...</div>
+<div class="total" id="total"></div>
+
+<!-- SISTEMA DE ARCHIVO .TXT - 1 SOLO ARCHIVO POR DÍA -->
+<h2>📂 ARCHIVO DEL DÍA</h2>
+<div id="estadoArchivo" style="text-align:center;font-size:13px;background:#fff;padding:10px;border-radius:8px">⚠️ Primero elige el archivo de hoy</div>
+<button class="btnGrande" style="background:#1976d2" onclick="elegirArchivo()">📂 1. Elegir / Crear Pedidos (fecha de hoy).txt</button>
+<button class="btnGrande" style="background:#2e7d32" onclick="guardarPedidoEnTxt()">📋 COPIAR + AGREGAR AL .TXT</button>
+<button class="btnGrande" style="background:#ff9800" onclick="descargarTxtFinal()">⬇️ Al final del día: Descargar 1 solo .txt</button>
+<button class="btnGrande" style="background:#999" onclick="limpiar()">🗑️ Nuevo pedido (sin guardar)</button>
+
+<script>
+// ========= TU CARTA - CUANDO ME MANDES TU MENÚ REAL LO CAMBIO ACÁ =========
+const productos = [
+  {cat:'pizzas', codigo:'PZ01', nombre:'Pizza Americana', precio:18},
+  {cat:'pizzas', codigo:'PZ02', nombre:'Pizza Pepperoni', precio:22},
+  {cat:'pizzas', codigo:'PZ03', nombre:'Pizza Hawaiana', precio:22},
+  {cat:'pizzas', codigo:'PZ04', nombre:'Pizza Suprema', precio:28},
+  {cat:'pizzas', codigo:'PZ05', nombre:'Pizza Vegetariana', precio:24},
+  {cat:'pizzas', codigo:'PZ06', nombre:'Pizza Pollo BBQ', precio:26},
+  {cat:'pastas', codigo:'LS01', nombre:'Lasagna Bolognesa', precio:25},
+  {cat:'pastas', codigo:'LS02', nombre:'Lasagna de Pollo', precio:25},
+  {cat:'pastas', codigo:'PS01', nombre:'Tallarin a la Bolognesa', precio:20},
+  {cat:'pastas', codigo:'PS02', nombre:'Tallarin Verde con Bistec', precio:24},
+  {cat:'extras', codigo:'EX01', nombre:'Pan al Ajo (4 und)', precio:10},
+  {cat:'extras', codigo:'EX02', nombre:'Alitas BBQ (6 und)', precio:22},
+  {cat:'extras', codigo:'EX03', nombre:'Papas Fritas', precio:12},
+  {cat:'extras', codigo:'BEB01', nombre:'Gaseosa 1L', precio:9},
+  {cat:'extras', codigo:'BEB02', nombre:'Gaseosa 500ml', precio:5},
+  {cat:'extras', codigo:'BEB03', nombre:'Agua Mineral', precio:4},
+  {cat:'extras', codigo:'BEB04', nombre:'Chicha Morada 1L', precio:10},
+];
+const tamanos = [
+  {nombre:'Pequeña', mult:1, sufijo:'-P'},
+  {nombre:'Mediana', mult:1.8, sufijo:'-M'},
+  {nombre:'Grande', mult:2.5, sufijo:'-F'},
+];
+// =====================================================
+
+let pedido = {};
+function fechaHoy(){
+  let d=new Date();
+  return `${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}-${d.getFullYear()}`;
+}
+function nombreArchivo(){ return `Pedidos (${fechaHoy()}).txt`; }
+
+function render(){
+  ['pizzas','pastas','extras'].forEach(cat=>{
+    const div=document.getElementById(cat); div.innerHTML='';
+    productos.filter(p=>p.cat===cat).forEach(p=>{
+      let html = `<div class="item"><div class="info"><div class="code">${p.codigo}</div><div class="name">${p.nombre}</div><div class="price">S/ ${p.precio} base</div>`;
+      if(cat==='pizzas'){
+        html+=`<div class="opt" id="opt-${p.codigo}">`;
+        tamanos.forEach((t,i)=>{ html+=`<button onclick="setTamano('${p.codigo}',${i})" class="${i===0?'active':''}">${t.nombre}</button>`; });
+        html+=`</div>`;
+      }
+      html+=`</div><div class="controls"><button class="menos" onclick="cambiar('${p.codigo}',-1)">-</button><span class="cant" id="cant-${p.codigo}">0</span><button class="mas" onclick="cambiar('${p.codigo}',1)">+</button></div></div>`;
+      div.innerHTML+=html;
+    });
+  });
+}
+let tamanoSel = {}; productos.forEach(p=> tamanoSel[p.codigo]=0);
+function setTamano(cod,i){ tamanoSel[cod]=i; document.querySelectorAll(`#opt-${cod} button`).forEach((b,idx)=> b.className = idx===i ? 'active' : ''); actualizar(); }
+function cambiar(cod,delta){
+  const p = productos.find(x=>x.codigo===cod);
+  let t = tamanos[tamanoSel[cod]];
+  let codigoFinal = cod, precioFinal = p.precio, nombreFinal = p.nombre;
+  if(p.cat==='pizzas'){ codigoFinal = cod + t.sufijo; precioFinal = Math.round(p.precio * t.mult); nombreFinal = p.nombre + ' ' + t.nombre; }
+  if(!pedido[codigoFinal]) pedido[codigoFinal]={cant:0,nombre:nombreFinal,precio:precioFinal,codigo:codigoFinal};
+  pedido[codigoFinal].cant += delta;
+  if(pedido[codigoFinal].cant<=0) delete pedido[codigoFinal];
+  let totalCant = Object.values(pedido).filter(x=>x.codigo.startsWith(cod)).reduce((a,b)=>a+b.cant,0);
+  document.getElementById(`cant-${cod}`).innerText = totalCant;
+  actualizar();
+}
+function actualizar(){
+  let texto=''; let total=0;
+  let cliente = document.getElementById('cliente').value || 'SIN NOMBRE';
+  let tipo = document.getElementById('tipo').value;
+  texto += `CLIENTE: ${cliente}\nTIPO: ${tipo}\n----------------\n`;
+  for(let k in pedido){ let it=pedido[k]; let sub=it.cant*it.precio; total+=sub; texto+=`${it.cant}x ${it.codigo} - ${it.nombre} - S/ ${sub}\n`; }
+  let nota=document.getElementById('nota').value;
+  if(nota) texto+=`----------------\nNOTA: ${nota}\n`;
+  texto+=`----------------\nTOTAL: S/ ${total}`;
+  if(Object.keys(pedido).length===0) texto='Aún no hay pedido...';
+  document.getElementById('resumen').innerText=texto;
+  document.getElementById('total').innerText= total>0 ? `TOTAL: S/ ${total}` : '';
+}
+document.getElementById('cliente').addEventListener('input',actualizar);
+document.getElementById('tipo').addEventListener('change',actualizar);
+document.getElementById('nota').addEventListener('input',actualizar);
+
+// --- SISTEMA 1 SOLO ARCHIVO .TXT ---
+let archivoHandle = null;
+let contadorHoy = 0;
+async function elegirArchivo(){
+  try{
+    if(window.showSaveFilePicker){
+      archivoHandle = await window.showSaveFilePicker({ suggestedName: nombreArchivo(), types:[{description:'Texto', accept:{'text/plain':['.txt']}}] });
+      document.getElementById('estadoArchivo').innerText = '✅ Archivo listo: ' + nombreArchivo() + ' - Ya puedes guardar, se va agregando ahí';
+      contadorHoy = 0;
+      localStorage.setItem('pedidos_txt_hoy','');
+    } else {
+      archivoHandle = 'modo-iphone';
+      localStorage.setItem('pedidos_txt_hoy','');
+      contadorHoy = 0;
+      document.getElementById('estadoArchivo').innerText = '📱 iPhone: Listo - ' + nombreArchivo() + ' - Cada pedido se va sumando y al final descargas 1 solo archivo';
+    }
+  }catch(e){}
+}
+async function guardarPedidoEnTxt(){
+  let resumen = document.getElementById('resumen').innerText;
+  if(resumen.includes('Aún no hay')){ alert('Elige algo primero, Tite'); return; }
+  if(!archivoHandle){ alert('Primero dale a ELEGIR ARCHIVO de hoy'); return; }
+  contadorHoy++;
+  let hora = new Date().toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit'});
+  let bloque = `\n=== PEDIDO ${contadorHoy} - ${hora} ===\n${resumen}\n`;
+  navigator.clipboard.writeText(resumen);
+  if(archivoHandle !== 'modo-iphone'){
+    let writable = await archivoHandle.createWritable();
+    let file = await archivoHandle.getFile();
+    let viejo = await file.text();
+    await writable.write(viejo + bloque);
+    await writable.close();
+    alert(`Pedido ${contadorHoy} agregado al .txt ✅`);
+  } else {
+    let viejo = localStorage.getItem('pedidos_txt_hoy') || '';
+    localStorage.setItem('pedidos_txt_hoy', viejo + bloque);
+    alert(`Pedido ${contadorHoy} guardado en ${nombreArchivo()} ✅`);
+  }
+  limpiar();
+}
+function descargarTxtFinal(){
+  let texto = localStorage.getItem('pedidos_txt_hoy') || '';
+  if(!texto && archivoHandle !== 'modo-iphone'){ alert('Si estás en Android/PC ya está guardado directo en tu archivo, no necesitas descargar.'); return; }
+  if(!texto){ alert('Hoy aún no hay pedidos guardados'); return; }
+  let contenido = `${nombreArchivo()}\n` + texto + `\nTOTAL PEDIDOS HOY: ${contadorHoy}`;
+  let blob = new Blob([contenido], {type:'text/plain'});
+  let a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nombreArchivo();
+  a.click();
+}
+function limpiar(){ pedido={}; document.getElementById('cliente').value=''; document.getElementById('nota').value=''; render(); actualizar(); }
+render(); actualizar();
+</script>
+</body>
+</html>
